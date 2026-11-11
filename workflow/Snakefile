@@ -35,6 +35,15 @@ def _get_all_samples(table):
     m = pd.read_csv(table, sep='\t', index_col=0)
     return m.index
 
+def covariate_args(wildcards):
+    """pyseer covariate flags for a target; empty string if none configured."""
+    name = getattr(wildcards, "target", None) or getattr(wildcards, "phenotype", None)
+    cov = (config.get("covariates") or {}).get(name, "") or ""
+    if not cov.strip():
+        return ""
+    cov_file = config.get("covariates_file", "data/data.tsv")
+    return f"--covariates {cov_file} {cov}"
+
 # used to generate a pseudorandom but persistent
 # folder name for temporary files
 username = os.getenv('USER')
@@ -337,7 +346,7 @@ rule prepare_wg:
   params:
     directory=os.path.join(config["wg_inputs"], "{phenotype}"),
     variants=os.path.join(config["wg_inputs"], "{phenotype}/variants"),
-    covariates=lambda wildcards: config.get("covariates", {wildcards.phenotype: ''})[wildcards.phenotype]
+    covariates=covariate_args
   threads: 4
   conda: "envs/pyseer.yaml"
   log: "out/logs/prepare_wg_{phenotype}.log"
@@ -374,16 +383,25 @@ rule run_heritability:
     phenotypes=os.path.join(config["association_inputs"], "{target}/phenotypes.tsv"),
     similarity=os.path.join(config["association_inputs"], "{target}/similarity.tsv"),
     lineages=os.path.join(config["association_inputs"], "{target}/lineages_covariance.tsv"),
+    data=config["samples"],
   output:
     h_ci="out/associations/{target}/heritability.ci.tsv",
     h="out/associations/{target}/heritability.tsv",
     h_lineages="out/associations/{target}/heritability_lineages.tsv",
+    h_percov="out/associations/{target}/heritability_per_covariate.tsv",
+    h_lineages_percov="out/associations/{target}/heritability_lineages_per_covariate.tsv"
+  params:
+    covariates=lambda wildcards: config["covariates"].get(wildcards.target, ""),
   conda: "envs/limix.yaml"
   log: "out/logs/heritability_{target}.log"
   shell:
     """
-    python workflow/scripts/estimate_heritability.py {input.phenotypes} {input.similarity} \
-          -p {wildcards.target} \
+    covfile=$(mktemp)
+    awk -F'\\t' 'NR==FNR {{ if (FNR>1) keep[$1]=1; next }} FNR==1 || (($1 in keep) && $11 != "" && $11 != "NA" && $11 != "NaN" && $11 != "nan")' \
+          {input.phenotypes} {input.data} > $covfile
+
+    python workflow/scripts/estimate_heritability.py $covfile {input.similarity} \
+          -p {wildcards.target} --per-covariate-output {output.h_percov} {params.covariates} \
     > {output.h} 2> {log}
     tempfile=$(mktemp) && \
     python workflow/scripts/prepare_fiesta.py {input.phenotypes} {input.similarity} \
@@ -395,8 +413,8 @@ rule run_heritability:
           -f $tempfile".estimates.txt" 2>> {log} \
     | grep -v "Estimating" | grep -v '#' > {output.h_ci} || true
 
-    python workflow/scripts/estimate_heritability.py {input.phenotypes} {input.lineages} \
-          -p {wildcards.target} \
+    python workflow/scripts/estimate_heritability.py $covfile {input.lineages} \
+          -p {wildcards.target} --per-covariate-output {output.h_lineages_percov} {params.covariates} \
     > {output.h_lineages} 2>> {log}
     tempfile=$(mktemp) && \
     python workflow/scripts/prepare_fiesta.py {input.phenotypes} {input.lineages} \
@@ -419,6 +437,26 @@ rule combine_heritability:
   log: "out/logs/combine_heritability_{target}.log"
   shell:
     "python workflow/scripts/combine_heritability.py {input.h} {input.h_lineages} {input.h_ci} > {output} 2> {log}"
+
+rule plot_heritability:
+  input:
+    h="out/associations/{target}/heritability_per_covariate.tsv",
+    h_lineages="out/associations/{target}/heritability_lineages_per_covariate.tsv",
+  output:
+    png="out/associations/{target}/heritability_covariates.png",
+    pdf="out/associations/{target}/heritability_covariates.pdf",
+    summary="out/associations/{target}/heritability_covariates_summary.tsv",
+  conda: "envs/pyseer.yaml"
+  log: "out/logs/plot_heritability_{target}.log"
+  shell:
+    """
+    python workflow/scripts/plot_heritability.py \
+           {input.h} {input.h_lineages} \
+           --title {wildcards.target} \
+           --summary {output.summary} \
+           --output {output.png} {output.pdf} \
+           > {log} 2>&1
+    """
 
 rule download_sequence_unet:
   output: os.path.join(config["sequence_unet"], "freq_classifier.tf/saved_model.pb")
@@ -545,7 +583,7 @@ rule run_pyseer:
     struct="out/associations/{target}/struct.tsv",
     struct_f="out/associations/{target}/struct_filtered.tsv"
   params:
-    covariates=lambda wildcards: config.get("covariates", {wildcards.target: ''})[wildcards.target]
+    covariates=covariate_args
   threads: 2
   conda: "envs/pyseer.yaml"
   log: "out/logs/pyseer_{target}.log"
@@ -635,7 +673,7 @@ rule run_pyseer_vcf:
     common_f="out/associations/{target}/vcf_filtered.tsv",
     common_a="out/associations/{target}/annotated_vcf.tsv",
   params:
-    covariates=lambda wildcards: config.get("covariates", {wildcards.target: ''})[wildcards.target]
+    covariates=covariate_args
   conda: "envs/pyseer.yaml"
   log: "out/logs/pyseer_rare_{target}.log"
   shell:
@@ -719,7 +757,7 @@ rule run_wg:
     variants = os.path.join(config["wg_inputs"], "{target}/variants"),
     ridge = "out/wg/{target}/ridge",
     lasso = "out/wg/{target}/lasso",
-    covariates=lambda wildcards: config.get("covariates", {wildcards.target: ''})[wildcards.target]
+    covariates=covariate_args
   threads: 4
   conda: "envs/pyseer.yaml"
   log: "out/logs/pyseer_wg_{target}.log"
@@ -1348,7 +1386,7 @@ rule run_panfeed:
     p="out/associations/{target}/panfeed.tsv",
     p_f="out/associations/{target}/panfeed_filtered.tsv",
   params:
-    covariates=lambda wildcards: config.get("covariates", {wildcards.target: ''})[wildcards.target]
+    covariates=covariate_args
   threads: 2
   conda: "envs/pyseer.yaml"
   log: "out/logs/panfeed_{target}.log"
