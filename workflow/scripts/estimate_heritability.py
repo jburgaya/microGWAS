@@ -95,6 +95,11 @@ def get_options():
                              '(q for quantitative) '
                              ' (default: load covariates but don\'t use '
                              'them)') 
+    parser.add_argument('--per-covariate-output',
+                        default=None,
+                        help='Also estimate h2 with each covariate alone '
+                             'and write all results (none / all / each) '
+                             'to this file')
     return parser.parse_args()
 
 
@@ -102,9 +107,12 @@ if __name__ == "__main__":
     options = get_options()
 
     p = pd.read_csv(options.phenotypes, sep='\t', index_col=0)
+    p.index = p.index.astype(str)
     samples = p.index
 
     s = pd.read_csv(options.similarities, sep='\t', index_col=0)
+    s.index = s.index.astype(str)
+    s.columns = s.columns.astype(str)
     s = s.loc[samples]
 
     p = p[options.phenotype]
@@ -135,3 +143,22 @@ if __name__ == "__main__":
             h2_cov = ''
         print(f'{options.phenotype}\t{lik}\t{h2}\t{h2_cov}')
 
+    if options.per_covariate_output is not None:
+        header = pd.read_csv(options.phenotypes, sep='\t', nrows=0).columns
+        covs = options.use_covariates or []
+        with open(options.per_covariate_output, 'w') as out:
+            out.write('phenotype\tlik\tcovariates\tlabel\th2\n')
+            out.write(f'{options.phenotype}\t{lik}\tnone\tnone\t{h2}\n')
+            if covs:
+                out.write(f'{options.phenotype}\t{lik}\t{" ".join(covs)}\tall\t{h2_cov}\n')
+            for c in covs:
+                label = header[int(c.rstrip('q')) - 1]
+                sys.stderr.write(f'Estimate heritability ({lik}, covariate: {label})\n')
+                try:
+                    cov1 = load_covariates(options.phenotypes, [c], p)
+                    cov1['intercept'] = np.ones(cov1.shape[0])
+                    h = estimate(p, lik, s, cov1, verbose=False)
+                except Exception as e:
+                    sys.stderr.write(f'Failed estimation with {lik} and covariate {label}:>
+                    h = ''
+                out.write(f'{options.phenotype}\t{lik}\t{c}\t{label}\t{h}\n')
