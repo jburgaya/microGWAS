@@ -2,9 +2,11 @@
 
 # targets for associations
 # i.e. the name of the columns in the phenotypes file
+# easiest way around to compute associations for naive and with covariates is to add a second col to the data file with the phenotype called phenotye_naive
 targets: [
-         "phenotype",
-         #"phenotype2",
+         "phenotype1",
+         "phenotype1_naive"
+         # "phenotype2",
          ]
 
 # covariates for associations (if any)
@@ -14,33 +16,25 @@ targets: [
 # the column numbering is 1-based
 # each target phenotype can have its own set of covariates
 # see also: https://pyseer.readthedocs.io/en/master/usage.html#phenotype-and-covariates
-#covariates:
-#        phenotype: "--use-covariates 6q 7"
+covariates:
+        phenotype1: "--use-covariates 6q 7"
+        phenotype1_naive: ""
 #        phenotype2: "--use-covariates 7"
 
 # MLST scheme
-mlst_scheme: ecoli
-#mlst_scheme: "ecoli_achtman_4"
-#mlst_scheme: "paeruginosa"
+mlst_scheme: spneumoniae
 
 # references for association summaries and annotation
-summary_references: "--reference 536 --reference CFT073 --reference ED1a --reference IAI1 --reference IAI39 --reference K-12_substr._MG1655 --reference UMN026 --reference UTI89"
-annotation_references: "--focus-strain 536 --focus-strain CFT073 --focus-strain ED1a --focus-strain IAI1 --focus-strain IAI39 --focus-strain K-12_substr._MG1655 --focus-strain UMN026 --focus-strain UTI89"
-enrichment_reference: "IAI39"
-#summary_references: "--reference PAO1 --reference UCBPP-PA14"
-#annotation_references: "--focus-strain PAO1 --focus-strain UCBPP-PA14"
-#enrichment_reference: "UCBPP-PA14"
+summary_references: "--reference ATCC_700669 --reference R36A --reference CH2439 --reference NCTC11032 --reference NCTC7465"
+annotation_references: "--focus-strain ATCC_700669 --focus-strain R36A --focus-strain CH2439 --focus-strain NCTC11032 --focus-strain NCTC7465"
+enrichment_reference: "ATCC_700669"
 
 # species to be used for AMR and virulence predictions
-species_amr: "Escherichia"
-# species_amr: "Pseudomonas_aeruginosa"
-# species_amr: "Klebsiella"
+species_amr: "Streptococcus_pneumoniae"
 
 # which lineage file to use?
-# use "out/lineages_mlst.txt" to use mlst
-# or "out/lineages_poppunk.tsv" for poppunk
-# or an existing file for a custom lineages list
-lineages_file: "out/lineages_mlst.txt"
+# or an existing file for a custom lineages list: poppunk external clusters keeping GPSC designation
+lineages_file: "data/lineage.tsv"
 
 # eggnogdb: Tax ID of eggNOG HMM database to download
 # default: "2" for Bacteria; else can be "taxid"
@@ -51,11 +45,11 @@ eggnogdb: "2"
 # defaults are set as 'loose thresholds'
 # change them to be more/less stringent
 # length: Minimum unitig length (ignored if `--panfeed` is used)
-length: 10
+length: 5
 # min_hits: Minimum number of strains
 min_hits: 1
 # max_genes: Maximum number of genes to which a unitig/kmer can map
-max_genes: 25
+max_genes: 30
 # example values
 #length: 30
 #min_hits: 9
