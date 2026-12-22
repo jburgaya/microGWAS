@@ -25,8 +25,8 @@ covariates:
 mlst_scheme: spneumoniae
 
 # references for association summaries and annotation
-summary_references: "--reference ATCC_700669 --reference R36A --reference CH2439 --reference NCTC11032 --reference NCTC7465"
-annotation_references: "--focus-strain ATCC_700669 --focus-strain R36A --focus-strain CH2439 --focus-strain NCTC11032 --focus-strain NCTC7465"
+summary_references: "--reference ATCC_700669 --reference R6 --reference TIGR4 --reference CH2439 --reference D39 --reference Hungary 19A-6 --reference NCTC7465"
+annotation_references: "--focus-strain ATCC_700669 --focus-strain R6 --focus-strain TIGR4 --focus-strain CH2439 --focus-strain D39 --focus-strain Hungary19A-6 --focus-strain NCTC7465"
 enrichment_reference: "ATCC_700669"
 
 # species to be used for AMR and virulence predictions
